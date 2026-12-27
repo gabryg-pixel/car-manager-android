@@ -14,6 +14,9 @@ interface CarDao {
     @Insert
     suspend fun insertVeicolo(veicolo: Veicolo)
 
+    @Update
+    suspend fun updateVeicolo(veicolo: Veicolo)
+
     @Query("DELETE FROM veicoli WHERE id = :veicoloId")
     suspend fun deleteVeicoloById(veicoloId: Long)
 
@@ -26,11 +29,23 @@ interface CarDao {
     @Insert
     suspend fun insertScadenza(scadenza: Scadenza)
 
+    @Update
+    suspend fun updateScadenza(scadenza: Scadenza)
+
+    @Query("DELETE FROM scadenze WHERE id = :scadenzaId")
+    suspend fun deleteScadenzaById(scadenzaId: Long)
+
     @Query("SELECT * FROM rifornimenti WHERE veicoloId = :veicoloId ORDER BY data DESC")
     fun getRifornimentiPerVeicolo(veicoloId: Long): Flow<List<Rifornimento>>
 
     @Insert
     suspend fun insertRifornimento(rifornimento: Rifornimento)
+
+    @Update
+    suspend fun updateRifornimento(rifornimento: Rifornimento)
+
+    @Query("DELETE FROM rifornimenti WHERE id = :rifornimentoId")
+    suspend fun deleteRifornimentoById(rifornimentoId: Long)
 
     @Query("SELECT * FROM manutenzioni WHERE veicoloId = :veicoloId ORDER BY data DESC")
     fun getManutenzioniPerVeicolo(veicoloId: Long): Flow<List<Manutenzione>>
