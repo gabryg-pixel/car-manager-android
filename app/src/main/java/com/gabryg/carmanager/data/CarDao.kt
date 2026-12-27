@@ -2,17 +2,19 @@ package com.gabryg.carmanager.data
 
 import androidx.room.Dao
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CarDao {
-    @Query("SELECT * FROM veicoli ORDER BY modello ASC")
+    @Query("SELECT * FROM veicoli ORDER BY id DESC")
     fun getVeicoli(): Flow<List<Veicolo>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertVeicolo(veicolo: Veicolo): Long
+    @Insert
+    suspend fun insertVeicolo(veicolo: Veicolo)
+
+    @Query("DELETE FROM veicoli WHERE id = :veicoloId")
+    suspend fun deleteVeicoloById(veicoloId: Long)
 
     @Query("SELECT * FROM scadenze WHERE completata = 0 ORDER BY dataScadenza ASC")
     fun getScadenzeAttive(): Flow<List<Scadenza>>
@@ -25,11 +27,10 @@ interface CarDao {
 
     @Insert
     suspend fun insertRifornimento(rifornimento: Rifornimento)
-}
-@Query("SELECT * FROM manutenzioni WHERE veicoloId = :veicoloId ORDER BY data DESC")
+
+    @Query("SELECT * FROM manutenzioni WHERE veicoloId = :veicoloId ORDER BY data DESC")
     fun getManutenzioniPerVeicolo(veicoloId: Long): Flow<List<Manutenzione>>
 
     @Insert
     suspend fun insertManutenzione(manutenzione: Manutenzione)
-@Query("DELETE FROM veicoli WHERE id = :veicoloId")
-    suspend fun deleteVeicoloById(veicoloId: Long)
+}
