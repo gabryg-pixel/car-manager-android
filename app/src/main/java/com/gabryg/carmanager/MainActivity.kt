@@ -39,10 +39,31 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch { dao.insertScadenza(scadenza) }
                     },
                     onAddRifornimento = { rifornimento ->
-                        lifecycleScope.launch { dao.insertRifornimento(rifornimento) }
+                        lifecycleScope.launch {
+                            dao.insertRifornimento(rifornimento)
+                            if (rifornimento.km > 0) {
+                                dao.updateKmVeicoloSeMaggiore(rifornimento.veicoloId, rifornimento.km)
+                            }
+                        }
                     },
                     onAddManutenzione = { manutenzione ->
-                        lifecycleScope.launch { dao.insertManutenzione(manutenzione) }
+                        lifecycleScope.launch {
+                            dao.insertManutenzione(manutenzione)
+                            if (manutenzione.km > 0) {
+                                dao.updateKmVeicoloSeMaggiore(manutenzione.veicoloId, manutenzione.km)
+                            }
+                        }
+                    },
+                    onUpdateManutenzione = { manutenzione ->
+                        lifecycleScope.launch {
+                            dao.updateManutenzione(manutenzione)
+                            if (manutenzione.km > 0) {
+                                dao.updateKmVeicoloSeMaggiore(manutenzione.veicoloId, manutenzione.km)
+                            }
+                        }
+                    },
+                    onDeleteManutenzione = { manutenzioneId ->
+                        lifecycleScope.launch { dao.deleteManutenzioneById(manutenzioneId) }
                     }
                 )
             }
@@ -63,7 +84,9 @@ private fun CarManagerApp(
     onDeleteVeicolo: (Long) -> Unit,
     onAddScadenza: (Scadenza) -> Unit,
     onAddRifornimento: (Rifornimento) -> Unit,
-    onAddManutenzione: (Manutenzione) -> Unit
+    onAddManutenzione: (Manutenzione) -> Unit,
+    onUpdateManutenzione: (Manutenzione) -> Unit,
+    onDeleteManutenzione: (Long) -> Unit
 ) {
     val context = LocalContext.current
     val dao = remember { AppDatabase.get(context).carDao() }
@@ -142,9 +165,9 @@ private fun CarManagerApp(
                     selectedVeicoloId = selectedVeicoloId,
                     onSelectVeicolo = { selectedVeicoloId = it },
                     rifornimenti = rifornimenti,
-                    onSave = { veicoloId, data, litri, euro, km ->
+                    onSave = { veicoloId, data, litri, euroTotale, km ->
                         val litriVal = litri.replace(',', '.').toDoubleOrNull() ?: 0.0
-                        val euroVal = euro.replace(',', '.').toDoubleOrNull() ?: 0.0
+                        val euroVal = euroTotale.replace(',', '.').toDoubleOrNull() ?: 0.0
                         val kmVal = km.toIntOrNull() ?: 0
                         onAddRifornimento(
                             Rifornimento(
@@ -176,7 +199,9 @@ private fun CarManagerApp(
                                 note = note.trim().ifBlank { null }
                             )
                         )
-                    }
+                    },
+                    onUpdate = onUpdateManutenzione,
+                    onDelete = onDeleteManutenzione
                 )
             }
         }
@@ -393,9 +418,13 @@ private fun FuelTab(
 ) {
     var data by remember { mutableStateOf("") }
     var litri by remember { mutableStateOf("") }
-    var euro by remember { mutableStateOf("") }
+    var euroTotale by remember { mutableStateOf("") }
     var km by remember { mutableStateOf("") }
     val activeVehicleId = veicoli.firstOrNull { it.id == selectedVeicoloId }?.id ?: veicoli.firstOrNull()?.id
+
+    val litriNum = litri.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val euroNum = euroTotale.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val euroPerLitroLive = if (litriNum > 0.0 && euroNum > 0.0) euroNum / litriNum else null
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Rifornimenti", style = MaterialTheme.typography.headlineSmall)
@@ -418,14 +447,24 @@ private fun FuelTab(
                 modifier = Modifier.weight(1f)
             )
             OutlinedTextField(
-                value = euro,
-                onValueChange = { euro = it },
-                label = { Text("Euro") },
+                value = euroTotale,
+                onValueChange = { euroTotale = it },
+                label = { Text("Euro totale") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1f)
             )
         }
+
+        Text(
+            text = if (euroPerLitroLive != null) {
+                "Euro x litro: ${String.format("%.3f", euroPerLitroLive)} €/L"
+            } else {
+                "Euro x litro: —"
+            },
+            style = MaterialTheme.typography.bodyMedium
+        )
+
         OutlinedTextField(
             value = km,
             onValueChange = { km = it.filter { ch -> ch.isDigit() } },
@@ -438,11 +477,11 @@ private fun FuelTab(
         Button(
             onClick = {
                 val id = activeVehicleId
-                if (id != null && data.isNotBlank() && litri.isNotBlank() && euro.isNotBlank()) {
-                    onSave(id, data, litri, euro, km)
+                if (id != null && data.isNotBlank() && litri.isNotBlank() && euroTotale.isNotBlank()) {
+                    onSave(id, data, litri, euroTotale, km)
                     data = ""
                     litri = ""
-                    euro = ""
+                    euroTotale = ""
                     km = ""
                 }
             },
@@ -454,13 +493,14 @@ private fun FuelTab(
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(rifornimenti, key = { it.id }) { r ->
+                val prezzoLitro = if (r.litri > 0.0) r.importoEuro / r.litri else 0.0
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            "${r.data} — ${r.litri} L / ${r.importoEuro} €",
+                            "${r.data} — ${r.litri} L / ${String.format("%.2f", r.importoEuro)} € totali",
                             style = MaterialTheme.typography.titleMedium
                         )
-                        Text("Km: ${r.km}")
+                        Text("Euro x litro: ${String.format("%.3f", prezzoLitro)} €/L  •  Km: ${r.km}")
                     }
                 }
             }
@@ -474,14 +514,28 @@ private fun MaintenanceTab(
     selectedVeicoloId: Long,
     onSelectVeicolo: (Long) -> Unit,
     manutenzioni: List<Manutenzione>,
-    onSave: (Long, String, String, String, String, String) -> Unit
+    onSave: (Long, String, String, String, String, String) -> Unit,
+    onUpdate: (Manutenzione) -> Unit,
+    onDelete: (Long) -> Unit
 ) {
     var data by remember { mutableStateOf("") }
     var intervento by remember { mutableStateOf("") }
     var costo by remember { mutableStateOf("") }
     var km by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var editingItem by remember { mutableStateOf<Manutenzione?>(null) }
+    var itemToDelete by remember { mutableStateOf<Manutenzione?>(null) }
+
     val activeVehicleId = veicoli.firstOrNull { it.id == selectedVeicoloId }?.id ?: veicoli.firstOrNull()?.id
+
+    fun resetForm() {
+        data = ""
+        intervento = ""
+        costo = ""
+        km = ""
+        note = ""
+        editingItem = null
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Manutenzioni", style = MaterialTheme.typography.headlineSmall)
@@ -527,22 +581,42 @@ private fun MaintenanceTab(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Button(
-            onClick = {
-                val id = activeVehicleId
-                if (id != null && data.isNotBlank() && intervento.isNotBlank()) {
-                    onSave(id, data, intervento, costo, km, note)
-                    data = ""
-                    intervento = ""
-                    costo = ""
-                    km = ""
-                    note = ""
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    val currentEditing = editingItem
+                    if (currentEditing != null) {
+                        if (data.isNotBlank() && intervento.isNotBlank()) {
+                            onUpdate(
+                                currentEditing.copy(
+                                    data = data.trim(),
+                                    intervento = intervento.trim(),
+                                    costoEuro = costo.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                                    km = km.toIntOrNull() ?: 0,
+                                    note = note.trim().ifBlank { null }
+                                )
+                            )
+                            resetForm()
+                        }
+                    } else {
+                        val id = activeVehicleId
+                        if (id != null && data.isNotBlank() && intervento.isNotBlank()) {
+                            onSave(id, data, intervento, costo, km, note)
+                            resetForm()
+                        }
+                    }
+                },
+                enabled = activeVehicleId != null || editingItem != null,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (editingItem != null) "Aggiorna manutenzione" else "Salva manutenzione")
+            }
+
+            if (editingItem != null) {
+                OutlinedButton(onClick = { resetForm() }) {
+                    Text("Annulla")
                 }
-            },
-            enabled = activeVehicleId != null,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Salva manutenzione")
+            }
         }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -555,9 +629,48 @@ private fun MaintenanceTab(
                         )
                         Text("Costo: ${m.costoEuro} €  •  Km: ${m.km}")
                         m.note?.let { Text(it) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                editingItem = m
+                                data = m.data
+                                intervento = m.intervento
+                                costo = if (m.costoEuro == 0.0) "" else m.costoEuro.toString()
+                                km = if (m.km == 0) "" else m.km.toString()
+                                note = m.note.orEmpty()
+                            }) {
+                                Text("Modifica")
+                            }
+                            TextButton(onClick = { itemToDelete = m }) {
+                                Text("Elimina")
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    itemToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { itemToDelete = null },
+            title = { Text("Eliminare manutenzione?") },
+            text = { Text("Vuoi eliminare \"${target.intervento}\" del ${target.data}?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(target.id)
+                        if (editingItem?.id == target.id) resetForm()
+                        itemToDelete = null
+                    }
+                ) {
+                    Text("Elimina")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { itemToDelete = null }) {
+                    Text("Annulla")
+                }
+            }
+        )
     }
 }
