@@ -55,3 +55,24 @@ data class Rifornimento(
     val importoEuro: Double,
     val km: Int
 )
+@Entity(
+    tableName = "manutenzioni",
+    foreignKeys = [
+        ForeignKey(
+            entity = Veicolo::class,
+            parentColumns = ["id"],
+            childColumns = ["veicoloId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("veicoloId")]
+)
+data class Manutenzione(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val veicoloId: Long,
+    val data: String,
+    val intervento: String,
+    val costoEuro: Double = 0.0,
+    val km: Int = 0,
+    val note: String? = null
+)
