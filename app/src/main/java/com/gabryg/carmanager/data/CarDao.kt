@@ -26,3 +26,8 @@ interface CarDao {
     @Insert
     suspend fun insertRifornimento(rifornimento: Rifornimento)
 }
+@Query("SELECT * FROM manutenzioni WHERE veicoloId = :veicoloId ORDER BY data DESC")
+    fun getManutenzioniPerVeicolo(veicoloId: Long): Flow<List<Manutenzione>>
+
+    @Insert
+    suspend fun insertManutenzione(manutenzione: Manutenzione)
