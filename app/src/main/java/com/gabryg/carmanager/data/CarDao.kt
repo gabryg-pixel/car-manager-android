@@ -3,6 +3,7 @@ package com.gabryg.carmanager.data
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -15,6 +16,9 @@ interface CarDao {
 
     @Query("DELETE FROM veicoli WHERE id = :veicoloId")
     suspend fun deleteVeicoloById(veicoloId: Long)
+
+    @Query("UPDATE veicoli SET kmAttuali = :nuoviKm WHERE id = :veicoloId AND kmAttuali < :nuoviKm")
+    suspend fun updateKmVeicoloSeMaggiore(veicoloId: Long, nuoviKm: Int)
 
     @Query("SELECT * FROM scadenze WHERE completata = 0 ORDER BY dataScadenza ASC")
     fun getScadenzeAttive(): Flow<List<Scadenza>>
@@ -33,4 +37,10 @@ interface CarDao {
 
     @Insert
     suspend fun insertManutenzione(manutenzione: Manutenzione)
+
+    @Update
+    suspend fun updateManutenzione(manutenzione: Manutenzione)
+
+    @Query("DELETE FROM manutenzioni WHERE id = :manutenzioneId")
+    suspend fun deleteManutenzioneById(manutenzioneId: Long)
 }
