@@ -32,11 +32,20 @@ class MainActivity : ComponentActivity() {
                     onAddVeicolo = { veicolo ->
                         lifecycleScope.launch { dao.insertVeicolo(veicolo) }
                     },
+                    onUpdateVeicolo = { veicolo ->
+                        lifecycleScope.launch { dao.updateVeicolo(veicolo) }
+                    },
                     onDeleteVeicolo = { veicoloId ->
                         lifecycleScope.launch { dao.deleteVeicoloById(veicoloId) }
                     },
                     onAddScadenza = { scadenza ->
                         lifecycleScope.launch { dao.insertScadenza(scadenza) }
+                    },
+                    onUpdateScadenza = { scadenza ->
+                        lifecycleScope.launch { dao.updateScadenza(scadenza) }
+                    },
+                    onDeleteScadenza = { scadenzaId ->
+                        lifecycleScope.launch { dao.deleteScadenzaById(scadenzaId) }
                     },
                     onAddRifornimento = { rifornimento ->
                         lifecycleScope.launch {
@@ -45,6 +54,17 @@ class MainActivity : ComponentActivity() {
                                 dao.updateKmVeicoloSeMaggiore(rifornimento.veicoloId, rifornimento.km)
                             }
                         }
+                    },
+                    onUpdateRifornimento = { rifornimento ->
+                        lifecycleScope.launch {
+                            dao.updateRifornimento(rifornimento)
+                            if (rifornimento.km > 0) {
+                                dao.updateKmVeicoloSeMaggiore(rifornimento.veicoloId, rifornimento.km)
+                            }
+                        }
+                    },
+                    onDeleteRifornimento = { rifornimentoId ->
+                        lifecycleScope.launch { dao.deleteRifornimentoById(rifornimentoId) }
                     },
                     onAddManutenzione = { manutenzione ->
                         lifecycleScope.launch {
@@ -81,9 +101,14 @@ private enum class Tab(val label: String) {
 @Composable
 private fun CarManagerApp(
     onAddVeicolo: (Veicolo) -> Unit,
+    onUpdateVeicolo: (Veicolo) -> Unit,
     onDeleteVeicolo: (Long) -> Unit,
     onAddScadenza: (Scadenza) -> Unit,
+    onUpdateScadenza: (Scadenza) -> Unit,
+    onDeleteScadenza: (Long) -> Unit,
     onAddRifornimento: (Rifornimento) -> Unit,
+    onUpdateRifornimento: (Rifornimento) -> Unit,
+    onDeleteRifornimento: (Long) -> Unit,
     onAddManutenzione: (Manutenzione) -> Unit,
     onUpdateManutenzione: (Manutenzione) -> Unit,
     onDeleteManutenzione: (Long) -> Unit
@@ -140,6 +165,7 @@ private fun CarManagerApp(
                             )
                         )
                     },
+                    onUpdate = onUpdateVeicolo,
                     onDelete = onDeleteVeicolo
                 )
 
@@ -157,7 +183,9 @@ private fun CarManagerApp(
                                 note = note.trim().ifBlank { null }
                             )
                         )
-                    }
+                    },
+                    onUpdate = onUpdateScadenza,
+                    onDelete = onDeleteScadenza
                 )
 
                 Tab.FUEL -> FuelTab(
@@ -178,7 +206,9 @@ private fun CarManagerApp(
                                 km = kmVal
                             )
                         )
-                    }
+                    },
+                    onUpdate = onUpdateRifornimento,
+                    onDelete = onDeleteRifornimento
                 )
 
                 Tab.MAINTENANCE -> MaintenanceTab(
@@ -212,12 +242,21 @@ private fun CarManagerApp(
 private fun VehiclesTab(
     veicoli: List<Veicolo>,
     onSave: (String, String, String) -> Unit,
+    onUpdate: (Veicolo) -> Unit,
     onDelete: (Long) -> Unit
 ) {
     var targa by remember { mutableStateOf("") }
     var modello by remember { mutableStateOf("") }
     var km by remember { mutableStateOf("") }
+    var editingItem by remember { mutableStateOf<Veicolo?>(null) }
     var vehicleToDelete by remember { mutableStateOf<Veicolo?>(null) }
+
+    fun resetForm() {
+        targa = ""
+        modello = ""
+        km = ""
+        editingItem = null
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Veicoli", style = MaterialTheme.typography.headlineSmall)
@@ -245,35 +284,54 @@ private fun VehiclesTab(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Button(
-            onClick = {
-                if (targa.isNotBlank() && modello.isNotBlank()) {
-                    onSave(targa, modello, km)
-                    targa = ""
-                    modello = ""
-                    km = ""
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    if (targa.isNotBlank() && modello.isNotBlank()) {
+                        val currentEditing = editingItem
+                        if (currentEditing != null) {
+                            onUpdate(
+                                currentEditing.copy(
+                                    targa = targa.trim().uppercase(),
+                                    modello = modello.trim(),
+                                    kmAttuali = km.toIntOrNull() ?: 0
+                                )
+                            )
+                        } else {
+                            onSave(targa, modello, km)
+                        }
+                        resetForm()
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (editingItem != null) "Aggiorna veicolo" else "Salva veicolo")
+            }
+            if (editingItem != null) {
+                OutlinedButton(onClick = { resetForm() }) {
+                    Text("Annulla")
                 }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Salva veicolo")
+            }
         }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(veicoli, key = { it.id }) { v ->
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${v.targa} — ${v.modello}", style = MaterialTheme.typography.titleMedium)
-                            Text("Km: ${v.kmAttuali}")
-                        }
-                        TextButton(onClick = { vehicleToDelete = v }) {
-                            Text("Elimina")
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("${v.targa} — ${v.modello}", style = MaterialTheme.typography.titleMedium)
+                        Text("Km: ${v.kmAttuali}")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                editingItem = v
+                                targa = v.targa
+                                modello = v.modello
+                                km = v.kmAttuali.toString()
+                            }) {
+                                Text("Modifica")
+                            }
+                            TextButton(onClick = { vehicleToDelete = v }) {
+                                Text("Elimina")
+                            }
                         }
                     }
                 }
@@ -292,6 +350,7 @@ private fun VehiclesTab(
                 TextButton(
                     onClick = {
                         onDelete(target.id)
+                        if (editingItem?.id == target.id) resetForm()
                         vehicleToDelete = null
                     }
                 ) {
@@ -346,12 +405,23 @@ private fun DeadlinesTab(
     selectedVeicoloId: Long,
     onSelectVeicolo: (Long) -> Unit,
     scadenze: List<Scadenza>,
-    onSave: (Long, String, String, String) -> Unit
+    onSave: (Long, String, String, String) -> Unit,
+    onUpdate: (Scadenza) -> Unit,
+    onDelete: (Long) -> Unit
 ) {
     var tipo by remember { mutableStateOf("") }
     var dataScadenza by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var editingItem by remember { mutableStateOf<Scadenza?>(null) }
+    var itemToDelete by remember { mutableStateOf<Scadenza?>(null) }
     val activeVehicleId = veicoli.firstOrNull { it.id == selectedVeicoloId }?.id ?: veicoli.firstOrNull()?.id
+
+    fun resetForm() {
+        tipo = ""
+        dataScadenza = ""
+        note = ""
+        editingItem = null
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Scadenze", style = MaterialTheme.typography.headlineSmall)
@@ -379,20 +449,39 @@ private fun DeadlinesTab(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Button(
-            onClick = {
-                val id = activeVehicleId
-                if (id != null && tipo.isNotBlank() && dataScadenza.isNotBlank()) {
-                    onSave(id, tipo, dataScadenza, note)
-                    tipo = ""
-                    dataScadenza = ""
-                    note = ""
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    val currentEditing = editingItem
+                    if (currentEditing != null) {
+                        if (tipo.isNotBlank() && dataScadenza.isNotBlank()) {
+                            onUpdate(
+                                currentEditing.copy(
+                                    tipo = tipo.trim(),
+                                    dataScadenza = dataScadenza.trim(),
+                                    note = note.trim().ifBlank { null }
+                                )
+                            )
+                            resetForm()
+                        }
+                    } else {
+                        val id = activeVehicleId
+                        if (id != null && tipo.isNotBlank() && dataScadenza.isNotBlank()) {
+                            onSave(id, tipo, dataScadenza, note)
+                            resetForm()
+                        }
+                    }
+                },
+                enabled = activeVehicleId != null || editingItem != null,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (editingItem != null) "Aggiorna scadenza" else "Salva scadenza")
+            }
+            if (editingItem != null) {
+                OutlinedButton(onClick = { resetForm() }) {
+                    Text("Annulla")
                 }
-            },
-            enabled = activeVehicleId != null,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Salva scadenza")
+            }
         }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -401,10 +490,47 @@ private fun DeadlinesTab(
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text("${s.tipo} — ${s.dataScadenza}", style = MaterialTheme.typography.titleMedium)
                         s.note?.let { Text(it) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                editingItem = s
+                                tipo = s.tipo
+                                dataScadenza = s.dataScadenza
+                                note = s.note.orEmpty()
+                            }) {
+                                Text("Modifica")
+                            }
+                            TextButton(onClick = { itemToDelete = s }) {
+                                Text("Elimina")
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    itemToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { itemToDelete = null },
+            title = { Text("Eliminare scadenza?") },
+            text = { Text("Vuoi eliminare \"${target.tipo}\" del ${target.dataScadenza}?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(target.id)
+                        if (editingItem?.id == target.id) resetForm()
+                        itemToDelete = null
+                    }
+                ) {
+                    Text("Elimina")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { itemToDelete = null }) {
+                    Text("Annulla")
+                }
+            }
+        )
     }
 }
 
@@ -414,17 +540,29 @@ private fun FuelTab(
     selectedVeicoloId: Long,
     onSelectVeicolo: (Long) -> Unit,
     rifornimenti: List<Rifornimento>,
-    onSave: (Long, String, String, String, String) -> Unit
+    onSave: (Long, String, String, String, String) -> Unit,
+    onUpdate: (Rifornimento) -> Unit,
+    onDelete: (Long) -> Unit
 ) {
     var data by remember { mutableStateOf("") }
     var litri by remember { mutableStateOf("") }
     var euroTotale by remember { mutableStateOf("") }
     var km by remember { mutableStateOf("") }
+    var editingItem by remember { mutableStateOf<Rifornimento?>(null) }
+    var itemToDelete by remember { mutableStateOf<Rifornimento?>(null) }
     val activeVehicleId = veicoli.firstOrNull { it.id == selectedVeicoloId }?.id ?: veicoli.firstOrNull()?.id
 
     val litriNum = litri.replace(',', '.').toDoubleOrNull() ?: 0.0
     val euroNum = euroTotale.replace(',', '.').toDoubleOrNull() ?: 0.0
     val euroPerLitroLive = if (litriNum > 0.0 && euroNum > 0.0) euroNum / litriNum else null
+
+    fun resetForm() {
+        data = ""
+        litri = ""
+        euroTotale = ""
+        km = ""
+        editingItem = null
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Rifornimenti", style = MaterialTheme.typography.headlineSmall)
@@ -474,21 +612,40 @@ private fun FuelTab(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Button(
-            onClick = {
-                val id = activeVehicleId
-                if (id != null && data.isNotBlank() && litri.isNotBlank() && euroTotale.isNotBlank()) {
-                    onSave(id, data, litri, euroTotale, km)
-                    data = ""
-                    litri = ""
-                    euroTotale = ""
-                    km = ""
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    val currentEditing = editingItem
+                    if (currentEditing != null) {
+                        if (data.isNotBlank() && litri.isNotBlank() && euroTotale.isNotBlank()) {
+                            onUpdate(
+                                currentEditing.copy(
+                                    data = data.trim(),
+                                    litri = litri.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                                    importoEuro = euroTotale.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                                    km = km.toIntOrNull() ?: 0
+                                )
+                            )
+                            resetForm()
+                        }
+                    } else {
+                        val id = activeVehicleId
+                        if (id != null && data.isNotBlank() && litri.isNotBlank() && euroTotale.isNotBlank()) {
+                            onSave(id, data, litri, euroTotale, km)
+                            resetForm()
+                        }
+                    }
+                },
+                enabled = activeVehicleId != null || editingItem != null,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (editingItem != null) "Aggiorna rifornimento" else "Salva rifornimento")
+            }
+            if (editingItem != null) {
+                OutlinedButton(onClick = { resetForm() }) {
+                    Text("Annulla")
                 }
-            },
-            enabled = activeVehicleId != null,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Salva rifornimento")
+            }
         }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -501,10 +658,48 @@ private fun FuelTab(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text("Euro x litro: ${String.format("%.3f", prezzoLitro)} €/L  •  Km: ${r.km}")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                editingItem = r
+                                data = r.data
+                                litri = if (r.litri == 0.0) "" else r.litri.toString()
+                                euroTotale = if (r.importoEuro == 0.0) "" else r.importoEuro.toString()
+                                km = if (r.km == 0) "" else r.km.toString()
+                            }) {
+                                Text("Modifica")
+                            }
+                            TextButton(onClick = { itemToDelete = r }) {
+                                Text("Elimina")
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    itemToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { itemToDelete = null },
+            title = { Text("Eliminare rifornimento?") },
+            text = { Text("Vuoi eliminare il rifornimento del ${target.data}?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(target.id)
+                        if (editingItem?.id == target.id) resetForm()
+                        itemToDelete = null
+                    }
+                ) {
+                    Text("Elimina")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { itemToDelete = null }) {
+                    Text("Annulla")
+                }
+            }
+        )
     }
 }
 
