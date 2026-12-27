@@ -15,6 +15,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.gabryg.carmanager.data.AppDatabase
+import com.gabryg.carmanager.data.Manutenzione
 import com.gabryg.carmanager.data.Rifornimento
 import com.gabryg.carmanager.data.Scadenza
 import com.gabryg.carmanager.data.Veicolo
@@ -36,6 +37,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onAddRifornimento = { rifornimento ->
                         lifecycleScope.launch { dao.insertRifornimento(rifornimento) }
+                    },
+                    onAddManutenzione = { manutenzione ->
+                        lifecycleScope.launch { dao.insertManutenzione(manutenzione) }
                     }
                 )
             }
@@ -46,14 +50,16 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val label: String) {
     VEHICLES("Veicoli"),
     DEADLINES("Scadenze"),
-    FUEL("Rifornimenti")
+    FUEL("Rifornimenti"),
+    MAINTENANCE("Manutenzioni")
 }
 
 @Composable
 private fun CarManagerApp(
     onAddVeicolo: (Veicolo) -> Unit,
     onAddScadenza: (Scadenza) -> Unit,
-    onAddRifornimento: (Rifornimento) -> Unit
+    onAddRifornimento: (Rifornimento) -> Unit,
+    onAddManutenzione: (Manutenzione) -> Unit
 ) {
     val context = LocalContext.current
     val dao = remember { AppDatabase.get(context).carDao() }
@@ -64,8 +70,13 @@ private fun CarManagerApp(
     var selectedVeicoloId by remember(veicoli) {
         mutableStateOf(veicoli.firstOrNull()?.id ?: 0L)
     }
+
     val rifornimenti by remember(selectedVeicoloId) {
         dao.getRifornimentiPerVeicolo(selectedVeicoloId)
+    }.collectAsState(initial = emptyList())
+
+    val manutenzioni by remember(selectedVeicoloId) {
+        dao.getManutenzioniPerVeicolo(selectedVeicoloId)
     }.collectAsState(initial = emptyList())
 
     var currentTab by remember { mutableStateOf(Tab.VEHICLES) }
@@ -77,7 +88,7 @@ private fun CarManagerApp(
                     NavigationBarItem(
                         selected = currentTab == tab,
                         onClick = { currentTab = tab },
-                        label = { Text(tab.label) },
+                        label = { Text(tab.label, maxLines = 1) },
                         icon = {}
                     )
                 }
@@ -137,6 +148,27 @@ private fun CarManagerApp(
                                 litri = litriVal,
                                 importoEuro = euroVal,
                                 km = kmVal
+                            )
+                        )
+                    }
+                )
+
+                Tab.MAINTENANCE -> MaintenanceTab(
+                    veicoli = veicoli,
+                    selectedVeicoloId = selectedVeicoloId,
+                    onSelectVeicolo = { selectedVeicoloId = it },
+                    manutenzioni = manutenzioni,
+                    onSave = { veicoloId, data, intervento, costo, km, note ->
+                        val costoVal = costo.replace(',', '.').toDoubleOrNull() ?: 0.0
+                        val kmVal = km.toIntOrNull() ?: 0
+                        onAddManutenzione(
+                            Manutenzione(
+                                veicoloId = veicoloId,
+                                data = data.trim(),
+                                intervento = intervento.trim(),
+                                costoEuro = costoVal,
+                                km = kmVal,
+                                note = note.trim().ifBlank { null }
                             )
                         )
                     }
@@ -387,6 +419,100 @@ private fun FuelTab(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text("Km: ${r.km}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MaintenanceTab(
+    veicoli: List<Veicolo>,
+    selectedVeicoloId: Long,
+    onSelectVeicolo: (Long) -> Unit,
+    manutenzioni: List<Manutenzione>,
+    onSave: (Long, String, String, String, String, String) -> Unit
+) {
+    var data by remember { mutableStateOf("") }
+    var intervento by remember { mutableStateOf("") }
+    var costo by remember { mutableStateOf("") }
+    var km by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val activeVehicleId = veicoli.firstOrNull { it.id == selectedVeicoloId }?.id ?: veicoli.firstOrNull()?.id
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Manutenzioni", style = MaterialTheme.typography.headlineSmall)
+        VehicleDropdown(veicoli = veicoli, selectedId = selectedVeicoloId, onSelect = onSelectVeicolo)
+
+        OutlinedTextField(
+            value = data,
+            onValueChange = { data = it },
+            label = { Text("Data (es. 2026-12-27)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = intervento,
+            onValueChange = { intervento = it },
+            label = { Text("Intervento (es. Tagliando olio, Freni)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = costo,
+                onValueChange = { costo = it },
+                label = { Text("Costo €") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = km,
+                onValueChange = { km = it.filter { ch -> ch.isDigit() } },
+                label = { Text("Km") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text("Note (opzionale)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Button(
+            onClick = {
+                val id = activeVehicleId
+                if (id != null && data.isNotBlank() && intervento.isNotBlank()) {
+                    onSave(id, data, intervento, costo, km, note)
+                    data = ""
+                    intervento = ""
+                    costo = ""
+                    km = ""
+                    note = ""
+                }
+            },
+            enabled = activeVehicleId != null,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Salva manutenzione")
+        }
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(manutenzioni, key = { it.id }) { m ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            "${m.data} — ${m.intervento}",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text("Costo: ${m.costoEuro} €  •  Km: ${m.km}")
+                        m.note?.let { Text(it) }
                     }
                 }
             }
