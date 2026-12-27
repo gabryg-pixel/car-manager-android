@@ -32,6 +32,9 @@ class MainActivity : ComponentActivity() {
                     onAddVeicolo = { veicolo ->
                         lifecycleScope.launch { dao.insertVeicolo(veicolo) }
                     },
+                    onDeleteVeicolo = { veicoloId ->
+                        lifecycleScope.launch { dao.deleteVeicoloById(veicoloId) }
+                    },
                     onAddScadenza = { scadenza ->
                         lifecycleScope.launch { dao.insertScadenza(scadenza) }
                     },
@@ -57,6 +60,7 @@ private enum class Tab(val label: String) {
 @Composable
 private fun CarManagerApp(
     onAddVeicolo: (Veicolo) -> Unit,
+    onDeleteVeicolo: (Long) -> Unit,
     onAddScadenza: (Scadenza) -> Unit,
     onAddRifornimento: (Rifornimento) -> Unit,
     onAddManutenzione: (Manutenzione) -> Unit
@@ -112,7 +116,8 @@ private fun CarManagerApp(
                                 kmAttuali = km.toIntOrNull() ?: 0
                             )
                         )
-                    }
+                    },
+                    onDelete = onDeleteVeicolo
                 )
 
                 Tab.DEADLINES -> DeadlinesTab(
@@ -181,11 +186,13 @@ private fun CarManagerApp(
 @Composable
 private fun VehiclesTab(
     veicoli: List<Veicolo>,
-    onSave: (String, String, String) -> Unit
+    onSave: (String, String, String) -> Unit,
+    onDelete: (Long) -> Unit
 ) {
     var targa by remember { mutableStateOf("") }
     var modello by remember { mutableStateOf("") }
     var km by remember { mutableStateOf("") }
+    var vehicleToDelete by remember { mutableStateOf<Veicolo?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Veicoli", style = MaterialTheme.typography.headlineSmall)
@@ -230,13 +237,48 @@ private fun VehiclesTab(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(veicoli, key = { it.id }) { v ->
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("${v.targa} — ${v.modello}", style = MaterialTheme.typography.titleMedium)
-                        Text("Km: ${v.kmAttuali}")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${v.targa} — ${v.modello}", style = MaterialTheme.typography.titleMedium)
+                            Text("Km: ${v.kmAttuali}")
+                        }
+                        TextButton(onClick = { vehicleToDelete = v }) {
+                            Text("Elimina")
+                        }
                     }
                 }
             }
         }
+    }
+
+    vehicleToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { vehicleToDelete = null },
+            title = { Text("Eliminare veicolo?") },
+            text = {
+                Text("Verranno eliminati ${target.targa} (${target.modello}) e anche le relative scadenze, rifornimenti e manutenzioni.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(target.id)
+                        vehicleToDelete = null
+                    }
+                ) {
+                    Text("Elimina")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { vehicleToDelete = null }) {
+                    Text("Annulla")
+                }
+            }
+        )
     }
 }
 
