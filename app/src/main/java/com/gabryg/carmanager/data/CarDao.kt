@@ -31,3 +31,5 @@ interface CarDao {
 
     @Insert
     suspend fun insertManutenzione(manutenzione: Manutenzione)
+@Query("DELETE FROM veicoli WHERE id = :veicoloId")
+    suspend fun deleteVeicoloById(veicoloId: Long)
