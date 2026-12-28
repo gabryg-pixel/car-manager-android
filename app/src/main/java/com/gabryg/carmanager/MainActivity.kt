@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun CarManagerRoot(
     dao: CarDao,
-    onRun: suspend (suspend () -> Unit) -> Unit
+    onRun: (suspend () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
     val veicoli by dao.getVeicoli().collectAsState(initial = emptyList())
